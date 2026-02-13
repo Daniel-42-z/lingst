@@ -12,7 +12,11 @@
   high: 2
 )
 
-#let lingo-puzzle(unit-length, text-size, style, fonts: ("Excalifont", "Noto Sans CJK SC"), args) = {
+#let lingo-puzzle(unit-length: 3cm, text-size: 10pt, fonts: ("Noto Sans"), style: (
+  thickness: 0.07,
+  outline-thickness: 3pt,
+  big-text-size: 40pt
+), args) = {
   set text(size: text-size, fill: white, font: fonts)
   cetz.canvas(length: unit-length, {
     import cetz.draw: *
@@ -37,19 +41,24 @@
   import cetz.draw: *
   group({
     set-origin(coords)
-    panel-base(width, height)
+    if type(panel-base) == color {
+      color-base(panel-base)(width, height)
+    } else {
+      panel-base(width, height)
+    }
     if panel-text != none {
       let text-coords = ((thickness, thickness), (width - thickness, height - thickness))
       rect(..text-coords, fill: gray.darken(75%))
-      content(..text-coords, align(center+horizon, panel-text))
+      content(..text-coords, align(center+horizon, upper(panel-text)))
     }
   })
 }
 
 #let format-question(question, answer-length) = if answer-length == none { upper(question) } else {[
-  #upper(question)\
+  #question\
+
   #answer-length.map(x => {
-    if x <= 15 { x * "_" } else { "(" + str(x) + ")" }
+    if x <= 15 { x * "-" } else { "(" + str(x) + ")" }
   }).join(" ")
 ]}
 
