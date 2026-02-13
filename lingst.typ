@@ -1,115 +1,108 @@
+#import "@preview/cetz:0.4.2"
+
 #let kiwi = rgb("8ee53f")
 #let magenta = rgb("ff00ff")
 #let mint = rgb("40ffbf")
+#let brown = rgb("63452C")
+#let cream = rgb("fffdd0")
 
-#let parse-height(x) = {
-	if type(x) == int { return x }
-	let h = (high: 0, mid: 1, middle: 1)
-	h.at(x, default: 2)
+#let Ht = (
+  low: 0,
+  mid: 1,
+  high: 2
+)
+
+#let lingo-puzzle(unit-length, text-size, style, fonts: ("Excalifont", "Noto Sans CJK SC"), args) = {
+  set text(size: text-size, fill: white, font: fonts)
+  cetz.canvas(length: unit-length, {
+    import cetz.draw: *
+    for arg in args {
+      arg(style)
+    }
+  })
 }
 
-#let format-ans(ans-length) = {
-	ans-length.map(x => {
-		if x <= 15 { x * "-" } else { "(" + str(x) + ")" }
-	}).join(" ")
+#let color-base(panel-color) = (width, height) => cetz.draw.rect((0, 0), (width, height), fill: panel-color)
+
+#let checkboard-base(color1, color2) = (width, height) => {
+  import cetz.draw: *
+  rect((0, 0), (width / 2, height / 2), fill: color1)
+  rect((width / 2, height / 2), (width, height), fill: color1)
+  rect((width / 2, 0), (width, height / 2), fill: color2)
+  rect((0, height / 2), (width / 2, height), fill: color2)
 }
 
-#let lingo-panel(x, y, color, puzzle-text, show-ans, ans-length, thickness) = {
-	let stroke-color = if color == white { gray.lighten(50%) } else { color }
-	let body = [
-		#set text(fill: white)
-		#show: upper
-		#puzzle-text
-
-		#if show-ans { format-ans(ans-length) }
-	]
-
-	grid.cell(
-		x: x, y: y,
-		fill: gray.darken(75%),
-		stroke: thickness + stroke-color,
-		inset: 10pt, align: center + horizon,
-		body
-	)
+#let lingo-panel(coords, panel-base, panel-text, width: 1, height: 1) = (style) => {
+  let thickness = style.thickness
+  import cetz.draw: *
+  group({
+    set-origin(coords)
+    panel-base(width, height)
+    if panel-text != none {
+      let text-coords = ((thickness, thickness), (width - thickness, height - thickness))
+      rect(..text-coords, fill: gray.darken(75%))
+      content(..text-coords, align(center+horizon, panel-text))
+    }
+  })
 }
 
-#let lingo-stack-puzzle(
-	high-color, high-text,
-	mid-color, mid-text,
-	low-color, low-text,
-	answer-length,
-	block-size: 3cm,
-	thickness: 5pt
-) = {
-	let (h-show, m-show, l-show) = (false, true, false)
+#let format-question(question, answer-length) = if answer-length == none { upper(question) } else {[
+  #upper(question)\
+  #answer-length.map(x => {
+    if x <= 15 { x * "_" } else { "(" + str(x) + ")" }
+  }).join(" ")
+]}
 
-	if mid-text == none and high-text == none {
-		(m-show, l-show) = (false, true)
-	} else if mid-text == none and low-text == none {
-		(h-show, m-show) = (true, false)
-	}
-
-	let panels = (
-		(0, 0, high-color, high-text, h-show),
-		(0, 1, mid-color, mid-text, m-show),
-		(0, 2, low-color, low-text, l-show),
-	)
-
-	box(grid(
-		columns: block-size,
-		rows: block-size * 3,
-		grid.cell(
-			x: 0, y: 0,
-			stroke: thickness + black,
-			grid(
-				columns: 100%,
-				rows: (1fr,) * 3,
-				gutter: thickness,
-				..panels.map(it => if it.at(2) == none { none } else { lingo-panel(..it, answer-length, thickness) })
-			)
-		)
-	))
+#let stack-puzzle(coords, panels, answer-length) = (style) => {
+  import cetz.draw: *
+  group({
+    set-origin(coords)
+    rect((0, 0), (1, 3), stroke: black + style.outline-thickness)
+    let panel-heights = panels.map(panel => panel.height)
+    let panel-show-ans = if Ht.mid in panel-heights { (false, true, false) } else if Ht.high in panel-heights { (false, false, true) } else { (true, false, false) }
+    for panel in panels {
+      lingo-panel(
+        (0, panel.height),
+        panel.base,
+        if panel-show-ans.at(panel.height) { format-question(panel.question, answer-length) } else { panel.question }
+      )(style)
+    }
+  })
 }
 
-#let lingo-pipe-puzzle(
-	height-color-list, 
-	puzzle-text, 
-	ans-length, 
-	block-size: 3cm, 
-	thickness: 5pt
-) = {
-	let layout = (height-color-list.at(0),)
+#let pipe-puzzle(coords, panels, question, answer-length) = (style) => {
+  import cetz.draw: *
+  group({
+    set-origin(coords)
 
-	for i in range(1, height-color-list.len()) {
-		let curr = parse-height(height-color-list.at(i).at(0))
-		let prev = parse-height(height-color-list.at(i - 1).at(0))
-		if curr != prev { layout.push(0) }
-		layout.push(height-color-list.at(i))
-	}
+    let layout = (panels.at(0),)
+    for i in range(1, panels.len()) {
+      let previous-height = panels.at(i - 1).height
+      let current-height = panels.at(i).height
+      if previous-height != current-height {
+        layout.push(if panels.at(i - 1).at("valid", default: true) { 0 } else { 1 }) // 0 represents empty column, 1 represents exclamation column
+      }
+      layout.push(panels.at(i))
+    }
+    if 0 not in layout and 1 not in layout { layout.push(0) }
+    for i in range(1, layout.len()) {
+      let current-panel = layout.at(i)
+      if current-panel in (0, 1) {
+        rect((i, 0), (i + 1, 3), stroke: black + style.outline-thickness)
+        if current-panel == 1 { content((i + 0.5, 1.5), text(size: style.big-text-size, fill: black)[!!!]) }
+      }
+    }
 
-	let need-end-pillar = layout.filter(piece => piece == 0).len()
-	if need-end-pillar == 0 {
-		layout.push(0)
-	}
+    lingo-panel((0, panels.at(0).height), panels.at(0).base, format-question(question, answer-length))(style)
 
-	let cells = range(layout.len()).map(i => {
-		let item = layout.at(i)
-		if i == 0 {
-			let h = parse-height(item.at(0))
-			return lingo-panel(0, h, item.at(1), puzzle-text, true, ans-length, thickness)
-		}
-		if item == 0 {
-			return grid.cell(x: i, y: 0, rowspan: 3, fill: white, stroke: thickness + black, [])
-		}
-		let (h, color) = (parse-height(item.at(0)), item.at(1))
-		let stroke = thickness + if color == white { black } else { color }
-		grid.cell(x: i, y: h, fill: color, stroke: stroke, [])
-	})
-
-	box(grid(
-		columns: (block-size,) * layout.len(),
-		rows: (block-size,) * 3,
-		gutter: thickness,
-		..cells
-	))
+    for i in range(1, layout.len()) {
+      let current-panel = layout.at(i)
+      if current-panel not in (0, 1) {
+        lingo-panel((i, current-panel.height), current-panel.base, none)(style)
+        if layout.at(i - 1) not in (0, 1) and not layout.at(i - 1).at("valid", default: true) {
+          content((i, current-panel.height + 0.5), text(size: style.big-text-size, stroke: 1pt + black)[!!!])
+        }
+      }
+    }
+  })
 }
