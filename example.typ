@@ -1,5 +1,4 @@
 #import "lingst.typ": *
-#import "@preview/whalogen:0.3.0": *
 
 #lingo-puzzle(
   (
